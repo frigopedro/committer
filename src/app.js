@@ -4,12 +4,14 @@ import {
   DEFAULT_MAX_DIFF_CHARS,
   DEFAULT_OLLAMA_MODEL,
   DEFAULT_OPENAI_MODEL,
+  DEFAULT_CHEAPER_INFERENCE_MODEL,
+  DEFAULT_FREEAI_MODEL,
   DEFAULT_PROVIDER,
   EXIT_USER_ABORT,
 } from "./constants.js";
 import { detectPlatform } from "./platforms/index.js";
 
-const PROVIDERS = ["claude", "ollama", "openai"];
+const PROVIDERS = ["claude", "ollama", "openai", "cheaper-inference", "freeai"];
 const SEPARATOR = "-".repeat(64);
 
 function renderPr(pr, colorize, colors) {
@@ -65,6 +67,8 @@ function resolveModel({ provider, modelFromArgs, storedConfig }) {
 
   if (provider === "ollama") return DEFAULT_OLLAMA_MODEL;
   if (provider === "openai") return DEFAULT_OPENAI_MODEL;
+  if (provider === "cheaper-inference") return DEFAULT_CHEAPER_INFERENCE_MODEL;
+  if (provider === "freeai") return DEFAULT_FREEAI_MODEL;
   return DEFAULT_CLAUDE_MODEL;
 }
 
@@ -129,7 +133,7 @@ function printHelp(ui) {
     "committer - generate conventional commit messages with AI",
     "",
     "Usage:",
-    "  committer [.] [--provider claude|ollama|openai] [--model name] [--staged] [--all]",
+    `  committer [.] [--provider ${PROVIDERS.join("|")}] [--model name] [--staged] [--all]`,
     "  committer [.] --pr <base-branch>",
     "  committer [.] [--pr <base-branch>] --non-interactive [--json]",
     "  committer [.] --branch [base] [--move] [--pr <base-branch>]",
@@ -154,12 +158,14 @@ function printHelp(ui) {
     "  --help                Show this help",
     "",
     "Environment:",
-    "  AI_COMMIT_PROVIDER    claude | ollama | openai",
+    `  AI_COMMIT_PROVIDER    ${PROVIDERS.join(" | ")}`,
     "  AI_COMMIT_MODEL       model override",
     "  AI_COMMIT_MAX_DIFF_CHARS   trim diff length",
     "  ANTHROPIC_API_KEY     Claude API key",
     "  CLAUDE_API_KEY        Claude API key (alias)",
     "  OPENAI_API_KEY        OpenAI API key",
+    "  CHEAPER_INFERENCE_API_KEY   Cheaper Inference API key",
+    "  FREEAI_API_KEY        FreeAI API key",
     "  AI_COMMIT_OLLAMA_HOST Ollama host (default: http://localhost:11434)",
   ];
 
@@ -865,7 +871,7 @@ export async function runApp({
     const provider = normalizeProvider(providerInput);
 
     if (!PROVIDERS.includes(provider)) {
-      return fail("Provider must be claude, openai, or ollama.");
+      return fail(`Provider must be one of: ${PROVIDERS.join(", ")}.`);
     }
 
     const modelFromArgs = args.get("model") || env.AI_COMMIT_MODEL || null;

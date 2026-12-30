@@ -377,6 +377,33 @@ test("generates PR content from commits and branch changeset", async () => {
   assert.equal(received.truncated, false);
 });
 
+for (const [provider, defaultModel] of [
+  ["cheaper-inference", "gpt-4.1-mini"],
+  ["freeai", "auto/coding:free"],
+]) {
+  test(`${provider} ignores the saved OpenAI model and respects --model`, async () => {
+    for (const model of [undefined, "custom-model"]) {
+      let received;
+      const exitCode = await runApp(
+        createDeps({
+          args: createArgs({ provider, model, pr: "origin/dev" }),
+          git: createPrGit(),
+          ai: {
+            async generatePullRequest(options) {
+              received = options;
+              return PR;
+            },
+          },
+          rl: createReadline(["n"]),
+        })
+      );
+      assert.equal(exitCode, 2);
+      assert.equal(received.provider, provider);
+      assert.equal(received.model, model ?? defaultModel);
+    }
+  });
+}
+
 test("non-interactive commit auto-commits without prompts or onboarding", async () => {
   const git = createPrGit({ getDiff: () => "diff" });
   const ui = createUi();

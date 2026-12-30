@@ -1,11 +1,15 @@
 import { ClaudeProvider } from "./claude.js";
 import { OpenAIProvider } from "./openai.js";
 import { OllamaProvider } from "./ollama.js";
+import { CheaperInferenceProvider } from "./cheaper-inference.js";
+import { FreeAIProvider } from "./freeai.js";
 
 const PROVIDERS = {
   claude: ClaudeProvider,
   openai: OpenAIProvider,
   ollama: OllamaProvider,
+  "cheaper-inference": CheaperInferenceProvider,
+  freeai: FreeAIProvider,
 };
 
 export function getProviderClass(name) {

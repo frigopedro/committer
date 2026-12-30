@@ -1,6 +1,6 @@
 # committer
 
-**The low-cost AI commit tool.** committer writes [conventional commit messages](https://www.conventionalcommits.org/), branch names, and pull request descriptions from your git diff. It works with Claude, OpenAI, and local Ollama models.
+**The low-cost AI commit tool.** committer writes [conventional commit messages](https://www.conventionalcommits.org/), branch names, and pull request descriptions from your git diff. It works with Claude, OpenAI, Cheaper Inference, FreeAI, and local Ollama models.
 
 > 🤖 **Using an AI coding agent?** Install the [committer skill](./skills/committer/SKILL.md) so your agent uses committer for every commit, branch, and PR. See [Make your AI agent use committer](#make-your-ai-agent-use-committer).
 
@@ -39,7 +39,7 @@ The [committer skill](./skills/committer/SKILL.md) for agents follows the same i
 - AI-named branches (`feat/add-token-refresh`) from your unpushed commits or uncommitted work, with an option to move the commits off `dev`
 - `--non-interactive` / `--json` mode so scripts and AI agents can commit and open PRs unattended
 - Auto-detects GitHub or Azure DevOps and can open the PR for you
-- Three AI providers: Claude (Anthropic), OpenAI, and local Ollama
+- Choose a [provider](#providers) for each run or save your choice with `committer --init`
 - Interactive onboarding on first run — no manual config editing needed
 - Per-repo custom instructions via `claude.md`
 
@@ -261,6 +261,19 @@ committer --provider openai
 
 Default model: `gpt-4o-mini`
 
+### Cheaper Inference and FreeAI
+
+Set the key for the provider you choose, then run the matching command. Each provider reads only its own key. Use `--model` to override the default.
+
+| Command | Environment variable | Default model |
+| --- | --- | --- |
+| `committer --provider cheaper-inference` | `CHEAPER_INFERENCE_API_KEY` | `gpt-4.1-mini` |
+| `committer --provider freeai` | `FREEAI_API_KEY` | `auto/coding:free` |
+
+[Cheaper Inference](https://www.cheaperinference.com/docs) charges for usage. [FreeAI](https://www.freeai.com/docs) selects a model for each request. Some [FreeAI providers may train on your input](https://www.freeai.com/privacy).
+
+The selected service receives the prompt, which can include diffs, commit messages, branch names, custom instructions and the contents of `claude.md` if enabled. Review the data before running committer. Keep secrets and private code out of the prompt.
+
 ### Ollama (local, no API key)
 
 Install Ollama from [ollama.com](https://ollama.com), then pull a model:
@@ -283,7 +296,7 @@ committer [options] [.]
 | Flag | Description |
 |------|-------------|
 | `.` | Stage all changes (`git add .`) before generating |
-| `--provider <name>` | `claude`, `openai`, or `ollama` |
+| `--provider <name>` | `claude`, `openai`, `ollama`, `cheaper-inference`, or `freeai` |
 | `--model <name>` | Override the model for this run |
 | `--staged` | Use only staged diff |
 | `--all` | Use staged + unstaged diff |
@@ -330,12 +343,14 @@ committer [options] [.]
 
 | Variable | Description |
 |----------|-------------|
-| `AI_COMMIT_PROVIDER` | Provider override (`claude`, `openai`, `ollama`) |
+| `AI_COMMIT_PROVIDER` | Provider override (same choices as `--provider`) |
 | `AI_COMMIT_MODEL` | Model override |
 | `AI_COMMIT_MAX_DIFF_CHARS` | Diff length override |
 | `CLAUDE_CODE_OAUTH_TOKEN` | Claude Code OAuth token (takes precedence over API key) |
 | `ANTHROPIC_API_KEY` or `CLAUDE_API_KEY` | Claude API key |
 | `OPENAI_API_KEY` | OpenAI API key |
+| `CHEAPER_INFERENCE_API_KEY` | Cheaper Inference API key |
+| `FREEAI_API_KEY` | FreeAI API key |
 | `AI_COMMIT_OLLAMA_HOST` | Ollama base URL (default: `http://localhost:11434`) |
 
 CLI flags take precedence over environment variables, which take precedence over `~/.committer`.

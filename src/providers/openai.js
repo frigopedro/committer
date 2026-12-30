@@ -46,23 +46,36 @@ export class OpenAIProvider extends BaseProvider {
       .join("\n");
   }
 
+    get api() {
+        return {
+            label: "OpenAI",
+            keyEnv: "OPENAI_API_KEY",
+            url: "https://api.openai.com/v1/chat/completions",
+            temperature: 0.2,
+            redirect: "follow",
+            includeErrorDetails: true,
+        };
+    }
 
-    async generate({ system, user }) {
-        const apiKey = process.env.OPENAI_API_KEY || "";
+    async request({ system, user }, stream = false) {
+        const { label, keyEnv, url, temperature, maxTokens = 512, redirect = "error", includeErrorDetails } = this.api;
+        const apiKey = process.env[keyEnv]?.trim();
         if (!apiKey) {
-            throw new Error("Missing OPENAI_API_KEY for OpenAI provider.");
+            throw new Error(`Missing ${keyEnv} for ${label} provider.`);
         }
 
-        const response = await fetch("https://api.openai.com/v1/chat/completions", {
+        const response = await fetch(url, {
             method: "POST",
+            redirect,
             headers: {
                 "content-type": "application/json",
                 authorization: `Bearer ${apiKey}`,
             },
             body: JSON.stringify({
                 model: this.model,
-                temperature: 0.2,
-                max_tokens: 512,
+                temperature,
+                max_tokens: maxTokens,
+                ...(stream && { stream: true }),
                 messages: [
                     { role: "system", content: system },
                     { role: "user", content: user },
@@ -71,80 +84,77 @@ export class OpenAIProvider extends BaseProvider {
         });
 
         if (!response.ok) {
-            const text = await response.text();
-            throw new Error(`OpenAI API error: ${response.status} ${text.slice(0, 200)}`);
+            const detail = includeErrorDetails ? ` ${(await response.text()).slice(0, 200)}` : "";
+            throw new Error(`${label} API error: ${response.status}${detail}`);
         }
 
-        const data = await response.json();
-        return data?.choices?.[0]?.message?.content ?? "";
+        return response;
+    }
+
+    // A gateway can report an error or hit its output limit after HTTP 200.
+    readChoice(payload) {
+        const choice = payload?.choices?.[0];
+        const reason = choice?.finish_reason;
+        if (this.api.strictResponse && (payload?.error || (reason && reason !== "stop"))) {
+            throw new Error(`${this.api.label} API error: incomplete reply.`);
+        }
+        return choice;
+    }
+
+    async generate({ system, user }) {
+        const response = await this.request({ system, user });
+        const data = await response.json().catch((error) => {
+            if (!this.api.strictResponse) throw error;
+            throw new Error(`${this.api.label} API error: invalid response.`);
+        });
+        return this.readChoice(data)?.message?.content ?? "";
     }
 
     async stream({ system, user, onToken }) {
-        const apiKey = process.env.OPENAI_API_KEY || "";
-        if (!apiKey) {
-            throw new Error("Missing OPENAI_API_KEY for OpenAI provider.");
-        }
-
-        const response = await fetch("https://api.openai.com/v1/chat/completions", {
-            method: "POST",
-            headers: {
-                "content-type": "application/json",
-                authorization: `Bearer ${apiKey}`,
-            },
-            body: JSON.stringify({
-                model: this.model,
-                temperature: 0.2,
-                max_tokens: 512,
-                stream: true,
-                messages: [
-                    { role: "system", content: system },
-                    { role: "user", content: user },
-                ],
-            }),
-        });
-
-        if (!response.ok) {
-            const text = await response.text();
-            throw new Error(`OpenAI API error: ${response.status} ${text.slice(0, 200)}`);
-        }
-
+        const response = await this.request({ system, user }, true);
         if (!response.body) {
-            throw new Error("OpenAI API error: missing response body.");
+            throw new Error(`${this.api.label} API error: missing response body.`);
         }
 
-        const reader = response.body.getReader();
         const decoder = new TextDecoder();
         let buffer = "";
         let full = "";
+        let stopped = false;
 
-        while (true) {
-            const { value, done } = await reader.read();
-            if (done) break;
-            buffer += decoder.decode(value, { stream: true });
+        for await (const chunk of response.body) {
+            buffer += decoder.decode(chunk, { stream: true });
             const lines = buffer.split("\n");
             buffer = lines.pop() ?? "";
 
             for (const line of lines) {
                 const trimmed = line.trim();
-                if (!trimmed) continue;
-                if (trimmed === "data: [DONE]") {
-                    break;
-                }
-                if (!trimmed.startsWith("data: ")) continue;
+                if (!trimmed.startsWith("data:")) continue;
+                const data = trimmed.slice(5).trim();
+                if (!data) continue;
+                if (data === "[DONE]") return full;
 
+                let payload;
                 try {
-                    const payload = JSON.parse(trimmed.slice(6));
-                    const content = payload?.choices?.[0]?.delta?.content ?? "";
-                    if (content) {
-                        full += content;
-                        onToken(content);
-                    }
+                    payload = JSON.parse(data);
                 } catch {
+                    if (this.api.strictResponse) {
+                        throw new Error(`${this.api.label} API error: invalid stream.`);
+                    }
                     continue;
+                }
+                const choice = this.readChoice(payload);
+                if (choice?.finish_reason === "stop") stopped = true;
+                const content = choice?.delta?.content;
+                if (content) {
+                    full += content;
+                    onToken(content);
                 }
             }
         }
 
+        if (this.api.strictResponse && !stopped) {
+            throw new Error(`${this.api.label} API error: incomplete stream.`);
+        }
         return full;
     }
 

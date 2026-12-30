@@ -3,6 +3,8 @@ import {
     DEFAULT_CLAUDE_MODEL,
     DEFAULT_OLLAMA_MODEL,
     DEFAULT_OPENAI_MODEL,
+    DEFAULT_CHEAPER_INFERENCE_MODEL,
+    DEFAULT_FREEAI_MODEL,
     DEFAULT_MAX_DIFF_CHARS,
 } from "./constants.js";
 import { promptNumber, promptSelect, writeLine } from "./ui.js";
@@ -70,6 +72,8 @@ export async function runOnboarding({ rl, configPath, ollamaHost }) {
             { value: "ollama", label: "Ollama (local)" },
             { value: "openai", label: "ChatGPT (OpenAI API key required)" },
             { value: "claude", label: "Claude (API key required)" },
+            { value: "cheaper-inference", label: "Cheaper Inference (paid, API key required)" },
+            { value: "freeai", label: "FreeAI (API key required, models may train on submitted code)" },
         ],
     });
 
@@ -86,6 +90,14 @@ export async function runOnboarding({ rl, configPath, ollamaHost }) {
 
     if (provider === "openai") {
         model = DEFAULT_OPENAI_MODEL;
+    }
+
+    if (provider === "cheaper-inference") {
+        model = DEFAULT_CHEAPER_INFERENCE_MODEL;
+    }
+
+    if (provider === "freeai") {
+        model = DEFAULT_FREEAI_MODEL;
     }
 
     if (provider === "claude") {
